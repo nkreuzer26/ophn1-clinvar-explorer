@@ -1,6 +1,6 @@
 # OPHN1 variants in ClinVar: an exploratory summary
 
-**Interactive viewer:** https://YOUR-USERNAME.github.io/ophn1-clinvar-explorer/
+**Interactive viewer:** https://nkreuzer26.github.io/ophn1-clinvar-explorer/
 
 ## Purpose
 
