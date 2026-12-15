@@ -6,7 +6,7 @@
 
 This project is a small exploratory summary of the variants listed in ClinVar for *OPHN1*, the gene behind OPHN1-related X-linked intellectual disability. A Jupyter notebook loads a ClinVar download, cleans it, counts variants by clinical classification and variant type, and maps them along the OPHN1 protein. It also builds a one-page interactive viewer. The main observation is that nearly half of the OPHN1 variants in ClinVar are of uncertain significance (VUS) or have conflicting classifications, and that most of these are missense variants. The work is descriptive. It does not reclassify any variant and it is not for clinical interpretation.
 
-All code was written by Nate Kreuzer-Batioja with assistance from the Claude AI model Opus 5.2. 
+All code was written by Nate Kreuzer-Batioja with assistance from the Claude AI model Opus 5.5. 
 ## Data sources
 
 | Source | Details |
