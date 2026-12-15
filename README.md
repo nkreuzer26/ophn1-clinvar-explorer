@@ -21,7 +21,7 @@ All code was written by Nate Kreuzer-Batioja with assistance from the Claude AI 
 Tested with Python 3.13, using pandas 2.2 and 3.0 and matplotlib 3.9 and 3.11.
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/ophn1-clinvar-explorer.git
+git clone https://github.com/nkreuzer26/ophn1-clinvar-explorer.git
 cd ophn1-clinvar-explorer
 pip install -r requirements.txt
 jupyter notebook ophn1_clinvar_summary.ipynb
