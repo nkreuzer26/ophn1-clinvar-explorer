@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OPHN1 ClinVar variant viewer</title>
+<!--
+  This file is a TEMPLATE. The notebook (ophn1_clinvar_summary.ipynb) replaces the
+  data placeholder near the bottom with the cleaned variant data and saves the
+  result as index.html. Edit this file, then re-run the notebook to rebuild index.html.
+-->
+<style>
+  :root {
+    --text: #1a1a1a;
+    --muted: #5c5c5c;
+    --line: #d9d9d9;
+    --panel: #f6f6f6;
+    --PLP: #D55E00;   /* pathogenic / likely pathogenic */
+    --VUS: #0072B2;   /* uncertain significance */
+    --CONF: #56B4E9;  /* conflicting classifications */
+    --BLB: #009E73;   /* benign / likely benign */
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #fff; color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .byline { font-size: 1rem; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+  h2 { font-size: 1.1rem; margin: 24px 0 8px; }
+  p { margin: 6px 0; }
+  a { color: #005a8c; }
+  .muted { color: var(--muted); font-size: 0.9rem; }
+  .notice {
+    border: 1px solid #b8860b; border-left-width: 6px; background: #fff8e1;
+    padding: 10px 12px; margin: 12px 0; font-weight: 600;
+  }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 4px; }
+  .controls input[type=text] {
+    flex: 1 1 220px; min-width: 0; padding: 9px 10px; font-size: 1rem;
+    border: 1px solid #8a8a8a; border-radius: 6px;
+  }
+  button {
+    padding: 9px 14px; font-size: 1rem; border: 1px solid #8a8a8a; border-radius: 6px;
+    background: #fff; cursor: pointer;
+  }
+  button.primary { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  #searchResult { min-height: 1.5em; margin: 6px 0 10px; }
+  #searchResult.none { color: #8a1c00; font-weight: 600; }
+  #searchResult ul { margin: 4px 0 0 18px; padding: 0; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 6px 10px 8px; }
+  legend { font-weight: 600; font-size: 0.9rem; padding: 0 4px; }
+  fieldset label { display: inline-flex; align-items: center; gap: 5px; margin: 3px 14px 3px 0; font-size: 0.95rem; }
+  .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .plotwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; margin-top: 10px; }
+  svg#plot { display: block; width: 100%; min-width: 760px; height: auto; }
+  svg text { font-family: inherit; fill: var(--text); }
+  .marker { cursor: pointer; stroke: #fff; stroke-width: 1; }
+  .marker.dim { opacity: 0.15; }
+  .marker.hit { stroke: #000; stroke-width: 2.5; }
+  .marker.pinned { stroke: #000; stroke-width: 2; }
+  #tooltip {
+    position: fixed; z-index: 10; pointer-events: none; display: none; max-width: 300px;
+    background: #fff; border: 1px solid #555; border-radius: 6px; padding: 8px 10px;
+    font-size: 0.85rem; box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+  #detail { background: var(--panel); border-radius: 6px; padding: 10px 12px; margin-top: 10px; }
+  dl.info { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; }
+  dl.info dt { color: var(--muted); }
+  dl.info dd { margin: 0; overflow-wrap: anywhere; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--panel); }
+  details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+  footer { margin: 28px 0 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>OPHN1 ClinVar variant viewer</h1>
+  <p class="byline">Created by Nate Kreuzer-Batioja</p>
+  <p class="muted">Variants in <i>OPHN1</i> from ClinVar, plotted along the OPHN1 protein
+    (<span id="lenText"></span> amino acids, transcript <span id="txText"></span>).</p>
+  <p class="notice" id="notice"></p>
+
+  <form class="controls" id="searchForm">
+    <input type="text" id="q" aria-label="Search for a variant"
+           placeholder="Search: p.Arg243Trp, R243W or c.727C>T">
+    <button type="submit" class="primary">Search</button>
+    <button type="button" id="clearBtn">Clear</button>
+  </form>
+  <div id="searchResult" role="status" aria-live="polite"></div>
+
+  <fieldset id="classFilters"><legend>Classification (also the color legend)</legend></fieldset>
+  <fieldset id="typeFilters"><legend>Variant type</legend></fieldset>
+  <p class="muted" id="countText"></p>
+
+  <div class="plotwrap"><svg id="plot" role="img"
+       aria-label="OPHN1 protein with variants plotted by amino acid position"></svg></div>
+  <p class="muted">Each dot is one ClinVar variant record. Dots are grouped in rows by classification and
+    stacked when positions are close. Hover over a dot for details. Click or tap a dot to keep its details
+    open below, with a link to ClinVar. On a small screen, scroll the plot sideways.</p>
+
+  <div id="detail" aria-live="polite"><span class="muted">Click or tap a dot to show its details here.</span></div>
+
+  <h2>Variants without a protein position</h2>
+  <p class="muted" id="noposIntro"></p>
+  <details id="noposDetails">
+    <summary id="noposSummary"></summary>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Variant</th><th>Type</th><th>Classification</th><th>Review status</th><th>ClinVar</th></tr></thead>
+      <tbody id="noposBody"></tbody>
+    </table></div>
+  </details>
+
+  <footer class="muted">
+    <p id="sourceText"></p>
+    <p>This page is descriptive only. It does not reclassify any variant. ClinVar records can include
+      duplicates and disagreements between submitters.</p>
+  </footer>
+</main>
+<div id="tooltip"></div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Data embedded by the notebook. Do not edit by hand in index.html.
+// ---------------------------------------------------------------------------
+const DATA = /*__OPHN1_DATA__*/null;
+
+// Classification groups: key, label, and CSS color variable.
+const CLASSES = [
+  { key: "PLP",  label: "Pathogenic / Likely pathogenic" },
+  { key: "VUS",  label: "VUS (uncertain significance)" },
+  { key: "CONF", label: "VUS: conflicting classifications" },
+  { key: "BLB",  label: "Benign / Likely benign" }
+];
+const classLabel = k => CLASSES.find(c => c.key === k).label;
+const color = k => getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim();
+
+// Small helper to create elements safely (text is never inserted as HTML).
+function el(tag, attrs, text) {
+  const svgTags = ["svg", "g", "rect", "circle", "line", "text", "title"];
+  const node = svgTags.includes(tag)
+    ? document.createElementNS("http://www.w3.org/2000/svg", tag)
+    : document.createElement(tag);
+  for (const k in (attrs || {})) node.setAttribute(k, attrs[k]);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const withPos = DATA.variants.filter(v => v.pos !== null);
+const noPos = DATA.variants.filter(v => v.pos === null);
+const TYPES = DATA.type_order.filter(t => DATA.variants.some(v => v.type === t));
+
+// ---------------------------------------------------------------------------
+// Which domain does a residue fall in?
+// ---------------------------------------------------------------------------
+function domainText(pos) {
+  const doms = DATA.domains;
+  for (const d of doms) {
+    if (pos >= d.start && pos <= d.end)
+      return "in the " + d.name + " domain (residues " + d.start + " to " + d.end + ", " + d.source + ")";
+  }
+  if (pos < doms[0].start)
+    return "not in an annotated domain (before the " + doms[0].name + " domain, which starts at residue " + doms[0].start + ")";
+  for (let i = 0; i < doms.length - 1; i++) {
+    if (pos > doms[i].end && pos < doms[i + 1].start)
+      return "between domains (between the " + doms[i].name + " and " + doms[i + 1].name + " domains)";
+  }
+  const last = doms[doms.length - 1];
+  return "not in an annotated domain (after the " + last.name + " domain, which ends at residue " + last.end + ")";
+}
+
+// ---------------------------------------------------------------------------
+// Page text
+// ---------------------------------------------------------------------------
+document.getElementById("lenText").textContent = DATA.protein_length;
+document.getElementById("txText").textContent = DATA.transcript;
+document.getElementById("notice").textContent =
+  "For research and education only. Not for clinical interpretation. Data from ClinVar, downloaded " +
+  DATA.download_date + ".";
+document.getElementById("sourceText").textContent =
+  "Sources: ClinVar search results for OPHN1, downloaded " + DATA.download_date +
+  ". Protein length and domains from " + DATA.domain_source +
+  ". The BAR box is lighter because UniProt gives no coordinates for it. Its boundaries are from a Pfam sequence match and are approximate.";
+
+// ---------------------------------------------------------------------------
+// Filters (checkboxes)
+// ---------------------------------------------------------------------------
+const activeClasses = new Set(CLASSES.map(c => c.key));
+const activeTypes = new Set(TYPES);
+
+function addCheckbox(parent, value, labelText, set, swatchColor) {
+  const label = el("label");
+  const box = el("input", { type: "checkbox", value: value });
+  box.checked = true;
+  box.addEventListener("change", () => {
+    if (box.checked) set.add(value); else set.delete(value);
+    applyFilters();
+  });
+  label.appendChild(box);
+  if (swatchColor) {
+    const sw = el("span", { class: "swatch" });
+    sw.style.background = swatchColor;
+    label.appendChild(sw);
+  }
+  label.appendChild(document.createTextNode(labelText));
+  parent.appendChild(label);
+}
+CLASSES.forEach(c => addCheckbox(document.getElementById("classFilters"), c.key, c.label, activeClasses, color(c.key)));
+TYPES.forEach(t => addCheckbox(document.getElementById("typeFilters"), t, t, activeTypes));
+
+const isVisible = v => activeClasses.has(v.cls) && activeTypes.has(v.type);
+
+// ---------------------------------------------------------------------------
+// Draw the protein map
+// ---------------------------------------------------------------------------
+const W = 1000, LEFT = 20, RIGHT = 20, R = 4.2;        // drawing units
+const x = pos => LEFT + (pos - 1) / (DATA.protein_length - 1) * (W - LEFT - RIGHT);
+const STEP = 2 * R + 0.8;                              // vertical distance between stacked dots
+const minGapAA = (2 * R + 0.6) / (W - LEFT - RIGHT) * (DATA.protein_length - 1);
+
+// Stack dots within each classification row so that nearby positions do not overlap.
+const lanes = CLASSES.map(c => {
+  const vs = withPos.filter(v => v.cls === c.key).sort((a, b) => a.pos - b.pos);
+  const lastAtLevel = [];
+  vs.forEach(v => {
+    let level = 0;
+    while (level < lastAtLevel.length && v.pos - lastAtLevel[level] < minGapAA) level++;
+    lastAtLevel[level] = v.pos;
+    v.level = level;
+  });
+  return { cls: c, variants: vs, levels: Math.max(1, lastAtLevel.length) };
+});
+
+const svg = document.getElementById("plot");
+let y = 8;
+lanes.forEach(l => {
+  l.top = y;
+  l.height = 18 + l.levels * STEP + 6;   // 18 for the row label
+  y += l.height;
+});
+const barY = y + 6, barH = 26, H = barY + barH + 34;
+svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+
+// Domain shading through all rows, then row separators and labels.
+DATA.domains.forEach(d => {
+  svg.appendChild(el("rect", { x: x(d.start), y: 4, width: x(d.end) - x(d.start), height: barY - 4, fill: "#000", opacity: 0.06 }));
+});
+lanes.forEach(l => {
+  svg.appendChild(el("line", { x1: LEFT, x2: W - RIGHT, y1: l.top + l.height, y2: l.top + l.height, stroke: "#d9d9d9", "stroke-width": 1 }));
+  svg.appendChild(el("circle", { cx: LEFT + 5, cy: l.top + 9, r: 4.5, fill: color(l.cls.key) }));
+  svg.appendChild(el("text", { x: LEFT + 14, y: l.top + 13, "font-size": 12, "font-weight": 600 },
+    l.cls.label + " (" + l.variants.length + ")"));
+});
+
+// Protein bar, domains and axis.
+svg.appendChild(el("rect", { x: x(1), y: barY + 7, width: x(DATA.protein_length) - x(1), height: barH - 14, fill: "#bdbdbd", rx: 3 }));
+DATA.domains.forEach(d => {
+  svg.appendChild(el("rect", { x: x(d.start), y: barY, width: x(d.end) - x(d.start), height: barH, fill: d.source === "UniProt" ? "#4d4d4d" : "#8a8a8a", rx: 3 }));   // lighter box for the Pfam domain
+  const t = el("text", { x: (x(d.start) + x(d.end)) / 2, y: barY + barH / 2 + 4, "text-anchor": "middle", "font-size": 12, "font-weight": 600 },
+    d.name + " (" + d.start + "-" + d.end + ")");
+  t.style.fill = "#fff";
+  svg.appendChild(t);
+});
+for (let p = 100; p < DATA.protein_length; p += 100) tick(p);
+tick(1); tick(DATA.protein_length);
+function tick(p) {
+  // Skip the 800 label because it would collide with the final residue label.
+  if (p !== DATA.protein_length && DATA.protein_length - p < 30) return;
+  svg.appendChild(el("line", { x1: x(p), x2: x(p), y1: barY + barH, y2: barY + barH + 5, stroke: "#555" }));
+  svg.appendChild(el("text", { x: x(p), y: barY + barH + 17, "text-anchor": "middle", "font-size": 11 }, p));
+}
+svg.appendChild(el("text", { x: W / 2, y: H - 3, "text-anchor": "middle", "font-size": 11 }, "Amino acid position"));
+
+// The dots.
+const tooltip = document.getElementById("tooltip");
+let pinned = null;
+lanes.forEach(l => {
+  l.variants.forEach(v => {
+    const cy = l.top + l.height - 6 - R - v.level * STEP;
+    const c = el("circle", { cx: x(v.pos), cy: cy, r: R, fill: color(v.cls), class: "marker", tabindex: 0,
+      "aria-label": v.p + ", " + classLabel(v.cls) });
+    v.node = c;
+    c.addEventListener("mousemove", e => showTooltip(v, e));
+    c.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+    c.addEventListener("click", () => pin(v));
+    c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pin(v); } });
+    svg.appendChild(c);
+  });
+});
+
+// Build the list of facts shown in the tooltip and in the detail panel.
+function infoList(v, withLink) {
+  const dl = el("dl", { class: "info" });
+  const add = (k, val) => { dl.appendChild(el("dt", {}, k)); dl.appendChild(el("dd", {}, val)); };
+  add("Protein change", v.p || "none in ClinVar name");
+  add("cDNA change", v.c || v.name);
+  add("Variant type", v.type);
+  add("Classification", v.cls_raw + " (group: " + classLabel(v.cls) + ")");
+  add("Review status", v.review);
+  if (v.pos !== null) add("Location", "Residue " + v.pos + ", " + domainText(v.pos));
+  dl.appendChild(el("dt", {}, "ClinVar"));
+  const dd = el("dd");
+  if (withLink) {
+    const a = el("a", { href: v.url, target: "_blank", rel: "noopener" }, "Open ClinVar record " + v.id);
+    dd.appendChild(a);
+  } else {
+    dd.textContent = "Variation ID " + v.id + " (click the dot for a link)";
+  }
+  dl.appendChild(dd);
+  return dl;
+}
+function showTooltip(v, e) {
+  tooltip.replaceChildren(infoList(v, false));
+  tooltip.style.display = "block";
+  const pad = 14, w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+  let left = e.clientX + pad, top = e.clientY + pad;
+  if (left + w > window.innerWidth - 4) left = Math.max(4, e.clientX - w - pad);
+  if (top + h > window.innerHeight - 4) top = Math.max(4, e.clientY - h - pad);
+  tooltip.style.left = left + "px";
+  tooltip.style.top = top + "px";
+}
+function pin(v) {
+  if (pinned && pinned.node) pinned.node.classList.remove("pinned");
+  pinned = v;
+  if (v.node) v.node.classList.add("pinned");
+  const d = document.getElementById("detail");
+  d.replaceChildren(infoList(v, true));
+}
+
+// ---------------------------------------------------------------------------
+// Panel: variants without a protein position
+// ---------------------------------------------------------------------------
+document.getElementById("noposIntro").textContent =
+  noPos.length + " of " + DATA.variants.length + " OPHN1 variants have no protein change in ClinVar " +
+  "(for example intronic and splice-site variants, and deletions or duplications of whole exons). " +
+  "They cannot be placed on the protein map, so they are listed here. The filters above apply to this list too.";
+noPos.forEach(v => {
+  const tr = el("tr");
+  tr.appendChild(el("td", {}, v.c || v.name));
+  tr.appendChild(el("td", {}, v.type));
+  const td = el("td");
+  const sw = el("span", { class: "swatch" });
+  sw.style.background = color(v.cls); sw.style.marginRight = "6px";
+  td.appendChild(sw); td.appendChild(document.createTextNode(v.cls_raw));
+  tr.appendChild(td);
+  tr.appendChild(el("td", {}, v.review));
+  const link = el("td");
+  link.appendChild(el("a", { href: v.url, target: "_blank", rel: "noopener" }, v.id));
+  tr.appendChild(link);
+  v.row = tr;
+  document.getElementById("noposBody").appendChild(tr);
+});
+
+// ---------------------------------------------------------------------------
+// Search
+// ---------------------------------------------------------------------------
+const AA = { A: "Ala", R: "Arg", N: "Asn", D: "Asp", C: "Cys", Q: "Gln", E: "Glu", G: "Gly", H: "His",
+  I: "Ile", L: "Leu", K: "Lys", M: "Met", F: "Phe", P: "Pro", S: "Ser", T: "Thr", W: "Trp", Y: "Tyr",
+  V: "Val", "*": "Ter", X: "Ter" };
+const THREE = Object.values(AA).map(s => s.toLowerCase());
+
+// Turn one amino acid token (R, Arg, *, Ter) into three-letter form, or return null.
+function aa3(token) {
+  if (!token) return null;
+  if (token.length === 1) return AA[token.toUpperCase()] || null;
+  const t = token.toLowerCase();
+  if (t.length === 3 && THREE.includes(t)) return t[0].toUpperCase() + t.slice(1);
+  return null;
+}
+
+// Interpret the search text. Returns a function that tests a variant, or null.
+function parseQuery(raw) {
+  let q = raw.trim().replace(/[\s()]/g, "");   // drop spaces and brackets, so p.(Arg243Trp) also works
+  if (!q) return null;
+
+  // cDNA change, e.g. c.727C>T or 727C>T
+  if (/^c\./i.test(q) || /^[-*]?\d+([+-]\d+)?(_[-*]?\d+([+-]\d+)?)?([ACGT]>[ACGT]|del|dup|ins)/i.test(q)) {
+    const c = ("c." + q.replace(/^c\./i, "")).toLowerCase();
+    return { kind: "cDNA change", pos: null, test: v => (v.c || "").toLowerCase() === c };
+  }
+
+  // A bare residue number, e.g. 243
+  if (/^\d+$/.test(q)) {
+    const n = Number(q);
+    return { kind: "position", pos: n, test: v => v.pos === n };
+  }
+
+  // Protein change, e.g. p.Arg243Trp, Arg243Trp, R243W, R243*, L314fs, Q68=, T699del, or R243
+  const m = q.replace(/^p\./i, "").match(/^([A-Za-z]{3}|[A-Za-z])(\d+)(.*)$/);
+  if (m) {
+    const ref = aa3(m[1]);
+    if (!ref) return null;
+    const n = Number(m[2]);
+    let rest = m[3];
+    if (rest === "") {
+      // Residue and position only: match every change at that residue.
+      const prefix = ("p." + ref + n).toLowerCase();
+      return { kind: "position", pos: n, test: v => v.pos === n && (v.p || "").toLowerCase().startsWith(prefix) };
+    }
+    if (/^fs/i.test(rest)) rest = "fs";                 // ClinVar writes frameshifts as p.Leu314fs
+    else if (/^(del|dup|=)$/i.test(rest)) rest = rest.toLowerCase();
+    else if (aa3(rest)) rest = aa3(rest);
+    const p = ("p." + ref + n + rest).toLowerCase();
+    return { kind: "protein change", pos: n, test: v => (v.p || "").toLowerCase() === p };
+  }
+  return null;
+}
+
+let hits = null;   // null means no active search
+function runSearch() {
+  const raw = document.getElementById("q").value;
+  const out = document.getElementById("searchResult");
+  out.className = "";
+  out.replaceChildren();
+  if (!raw.trim()) { hits = null; applyFilters(); return; }
+
+  const parsed = parseQuery(raw);
+  const found = parsed ? DATA.variants.filter(parsed.test) : [];
+  hits = new Set(found);
+
+  if (found.length === 0) {
+    out.className = "none";
+    let msg = "No variant in this dataset matches \"" + raw.trim() + "\".";
+    if (!parsed) {
+      msg += " The search could not read this as a protein or cDNA change. Try p.Arg243Trp, R243W or c.727C>T.";
+    } else if (parsed.pos !== null && parsed.pos >= 1 && parsed.pos <= DATA.protein_length) {
+      msg += " For reference, residue " + parsed.pos + " is " + domainText(parsed.pos) + ".";
+    } else if (parsed.pos !== null) {
+      msg += " Residue " + parsed.pos + " is outside the protein (1 to " + DATA.protein_length + ").";
+    }
+    out.textContent = msg;
+  } else {
+    out.appendChild(el("strong", {}, found.length + (found.length === 1 ? " match" : " matches") +
+      " for \"" + raw.trim() + "\":"));
+    const ul = el("ul");
+    found.forEach(v => {
+      let text = (v.p ? v.p + " (" + v.c + ")" : (v.c || v.name)) + ". Classification: " + v.cls_raw + ". Type: " + v.type + ". ";
+      text += v.pos !== null
+        ? "Residue " + v.pos + " is " + domainText(v.pos) + "."
+        : "No protein position, so it is not on the map. See the list below the plot.";
+      if (!isVisible(v)) text += " Currently hidden by the filters.";
+      ul.appendChild(el("li", {}, text));
+    });
+    out.appendChild(ul);
+    const first = found.find(v => v.node);
+    if (first) pin(first);
+    if (found.some(v => v.row)) document.getElementById("noposDetails").open = true;
+  }
+  applyFilters();
+}
+document.getElementById("searchForm").addEventListener("submit", e => { e.preventDefault(); runSearch(); });
+document.getElementById("clearBtn").addEventListener("click", () => {
+  document.getElementById("q").value = "";
+  runSearch();
+});
+
+// ---------------------------------------------------------------------------
+// Apply filters and search highlighting to the dots and the list
+// ---------------------------------------------------------------------------
+function applyFilters() {
+  let shown = 0;
+  withPos.forEach(v => {
+    const vis = isVisible(v);
+    if (vis) shown++;
+    v.node.style.display = vis ? "" : "none";
+    v.node.classList.toggle("hit", hits !== null && hits.has(v));
+    v.node.classList.toggle("dim", hits !== null && hits.size > 0 && !hits.has(v));
+    v.node.setAttribute("r", hits !== null && hits.has(v) ? R * 1.7 : R);
+    if (hits !== null && hits.has(v)) svg.appendChild(v.node);   // draw matches on top
+  });
+  let listed = 0;
+  noPos.forEach(v => {
+    const vis = isVisible(v);
+    if (vis) listed++;
+    v.row.style.display = vis ? "" : "none";
+    v.row.style.background = hits !== null && hits.has(v) ? "#fff3bf" : "";
+  });
+  document.getElementById("countText").textContent =
+    "Showing " + shown + " of " + withPos.length + " variants on the map and " +
+    listed + " of " + noPos.length + " in the list of variants without a protein position.";
+  document.getElementById("noposSummary").textContent =
+    "Show or hide the list (" + listed + " of " + noPos.length + " shown with the current filters)";
+}
+applyFilters();
+</script>
+</body>
+</html>
